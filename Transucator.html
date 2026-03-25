@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Transucator</title>
+    
+    <style>
+        :root {
+            --bg: #121212;
+            --card-bg: #1e1e1e;
+            --primary: #bb86fc;
+            --secondary: #03dac6;
+            --text: #ffffff;
+            --text-muted: #aaaaaa;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        #app-container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary);
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .card h3 { margin-top: 0; margin-bottom: 15px; color: var(--secondary); font-size: 1.1rem; }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 1px solid #333;
+            border-radius: 8px;
+            background-color: #2c2c2c;
+            color: white;
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary);
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:active { transform: scale(0.98); }
+        
+        button.btn-add { background-color: var(--secondary); }
+
+        #result-box {
+            margin-top: 15px;
+            padding: 15px;
+            background-color: #2c2c2c;
+            border-radius: 8px;
+            text-align: center;
+            min-height: 24px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--primary);
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--secondary);
+            color: black;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            display: none;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="notification" class="notification">Sparat!</div>
+
+    <div id="app-container">
+        <h1>Översättare</h1>
+
+        <div class="card">
+            <h3>Sök efter ord</h3>
+            <select id="translate-lang" onchange="translateWord()"></select>
+            <input type="text" id="translate-input" placeholder="Skriv ord på svenska..." oninput="translateWord()">
+            <div id="result-box">Börja skriva för att översätta...</div>
+        </div>
+
+        <div class="card">
+            <h3>Spara nytt ord</h3>
+            <select id="add-word-lang"></select>
+            <input type="text" id="word-sv" placeholder="Ord på svenska (t.ex. Katt)">
+            <input type="text" id="word-new" placeholder="Ord på nya språket (t.ex. Gato)">
+            <button onclick="saveWord()">Spara ordet</button>
+        </div>
+
+        <div class="card">
+            <h3>Skapa nytt språk</h3>
+            <input type="text" id="new-lang-input" placeholder="Namn på språket (t.ex. Spanska)">
+            <button class="btn-add" onclick="addLanguage()">+ Lägg till språk</button>
+        </div>
+    </div>
+
+    <script>
+        // Ladda vår ordbok från webbläsarens minne (eller skapa en tom om den inte finns)
+        let myDictionary = JSON.parse(localStorage.getItem('myCustomDict')) || {};
+
+        // Uppdaterar rullgardinsmenyerna med våra språk
+        function updateSelectMenus() {
+            const translateSelect = document.getElementById('translate-lang');
+            const addWordSelect = document.getElementById('add-word-lang');
+            
+            translateSelect.innerHTML = '';
+            addWordSelect.innerHTML = '';
+
+            const languages = Object.keys(myDictionary);
+
+            if (languages.length === 0) {
+                translateSelect.innerHTML = '<option value="">Inget språk tillagt än</option>';
+                addWordSelect.innerHTML = '<option value="">Inget språk tillagt än</option>';
+                return;
+            }
+
+            languages.forEach(lang => {
+                let opt1 = document.createElement('option');
+                opt1.value = lang;
+                opt1.innerText = lang;
+                translateSelect.appendChild(opt1);
+
+                let opt2 = document.createElement('option');
+                opt2.value = lang;
+                opt2.innerText = lang;
+                addWordSelect.appendChild(opt2);
+            });
+        }
+
+        // --- SKAPA NYTT SPRÅK ---
+        function addLanguage() {
+            const langInput = document.getElementById('new-lang-input');
+            const langName = langInput.value.trim();
+
+            if (langName === "") {
+                alert("Du måste skriva ett namn på språket!");
+                return;
+            }
+
+            // Skapa en tom lista för det nya språket
+            if (!myDictionary[langName]) {
+                myDictionary[langName] = {}; 
+                saveToMemory();
+                updateSelectMenus();
+                langInput.value = "";
+                showNotification(`Språket "${langName}" lades till!`);
+            } else {
+                alert("Detta språk finns redan!");
+            }
+        }
+
+        // --- SPARA NYTT ORD ---
+        function saveWord() {
+            const lang = document.getElementById('add-word-lang').value;
+            const svWord = document.getElementById('word-sv').value.trim().toLowerCase();
+            const newWord = document.getElementById('word-new').value.trim();
+
+            if (!lang) {
+                alert("Du måste lägga till ett språk först!");
+                return;
+            }
+            if (svWord === "" || newWord === "") {
+                alert("Du måste fylla i båda orden!");
+                return;
+            }
+
+            // Spara ordet i vår ordbok (vi gör det svenska ordet till små bokstäver så det blir lättare att söka)
+            myDictionary[lang][svWord] = newWord;
+            saveToMemory();
+            
+            // Rensa fälten
+            document.getElementById('word-sv').value = "";
+            document.getElementById('word-new').value = "";
+            
+            showNotification("Ordet sparades!");
+            translateWord(); // Uppdatera sökningen om du precis la till ordet du sökte efter
+        }
+
+        // --- ÖVERSÄTT (SÖK) ---
+        function translateWord() {
+            const lang = document.getElementById('translate-lang').value;
+            const searchWord = document.getElementById('translate-input').value.trim().toLowerCase();
+            const resultBox = document.getElementById('result-box');
+
+            if (searchWord === "") {
+                resultBox.innerText = "Börja skriva för att översätta...";
+                resultBox.style.color = "var(--text-muted)";
+                return;
+            }
+
+            if (!lang || !myDictionary[lang]) return;
+
+            // Leta efter ordet
+            const translation = myDictionary[lang][searchWord];
+
+            if (translation) {
+                resultBox.innerText = translation;
+                resultBox.style.color = "var(--primary)";
+            } else {
+                resultBox.innerText = "Hittar inte ordet...";
+                resultBox.style.color = "#ff5555"; // Röd färg
+            }
+        }
+
+        // Spara vår data till localStorage så den inte försvinner
+        function saveToMemory() {
+            localStorage.setItem('myCustomDict', JSON.stringify(myDictionary));
+        }
+
+        // En liten pop-up som säger att det gick bra
+        function showNotification(msg) {
+            const notif = document.getElementById('notification');
+            notif.innerText = msg;
+            notif.style.display = 'block';
+            setTimeout(() => {
+                notif.style.display = 'none';
+            }, 2000);
+        }
+
+        // Ladda menyerna när sidan startar
+        updateSelectMenus();
+    </script>
+</body>
+</html>
